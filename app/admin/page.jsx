@@ -30,9 +30,8 @@ export default function AdminPanel() {
   const [subscribers, setSubscribers] = useState([])
   const [subLoading, setSubLoading] = useState(true)
   const [selectedSubscriber, setSelectedSubscriber] = useState(null)
-  const [banTime, setBanTime] = useState("") // vaqtli ban
+  const [banTime, setBanTime] = useState("")
 
-  // User va role tekshirish
   useEffect(() => {
     if (!user) {
       router.push("/login")
@@ -41,7 +40,6 @@ export default function AdminPanel() {
     }
   }, [user, userRole, router])
 
-  // Savollarni olish
   useEffect(() => {
     const fetchQuestions = async () => {
       try {
@@ -59,7 +57,6 @@ export default function AdminPanel() {
     }
   }, [userRole])
 
-  // Obunachilarni olish
   useEffect(() => {
     const fetchSubscribers = async () => {
       try {
@@ -82,7 +79,6 @@ export default function AdminPanel() {
     }
   }, [userRole])
 
-  // Savol qo‘shish
   const handleAddQuestion = async (e) => {
     e.preventDefault()
     try {
@@ -110,18 +106,18 @@ export default function AdminPanel() {
     }
   }
 
-  // Obunachiga ban berish
   const handleBanSubscriber = async (subscriberId) => {
     try {
+      const banUntil = banTime
+        ? new Date(Date.now() + parseInt(banTime) * 60 * 1000)
+        : null
       await updateDoc(doc(db, "users", subscriberId), {
-        bannedUntil: banTime ? new Date(Date.now() + parseInt(banTime) * 60 * 1000) : null,
+        bannedUntil: banUntil,
         isBanned: true,
       })
       setSubscribers(
         subscribers.map((sub) =>
-          sub.id === subscriberId
-            ? { ...sub, isBanned: true, bannedUntil: banTime ? new Date(Date.now() + parseInt(banTime) * 60 * 1000) : null }
-            : sub
+          sub.id === subscriberId ? { ...sub, isBanned: true, bannedUntil: banUntil } : sub
         )
       )
       setBanTime("")
@@ -131,14 +127,11 @@ export default function AdminPanel() {
     }
   }
 
-  // Obunachiga bonus berish
   const handleAddBonus = async (subscriberId, bonusAmount) => {
     try {
       const subscriber = subscribers.find((s) => s.id === subscriberId)
       const newGold = (subscriber.gold || 0) + bonusAmount
-      await updateDoc(doc(db, "users", subscriberId), {
-        gold: newGold,
-      })
+      await updateDoc(doc(db, "users", subscriberId), { gold: newGold })
       setSubscribers(
         subscribers.map((sub) =>
           sub.id === subscriberId ? { ...sub, gold: newGold } : sub
@@ -153,7 +146,6 @@ export default function AdminPanel() {
 
   return (
     <div className="min-h-screen bg-white">
-      {/* Header */}
       <header className="bg-white border-b border-gray-200">
         <div className="max-w-6xl mx-auto px-4 py-4 flex justify-between items-center">
           <h1 className="text-2xl font-bold text-blue-600">Admin Panel</h1>
@@ -278,41 +270,55 @@ export default function AdminPanel() {
             <p>Loading subscribers...</p>
           ) : (
             <div className="space-y-4">
-              {subscribers.map((sub) => (
-                <div key={sub.id} className="card flex justify-between items-center p-4">
-                  <div>
-                    <p className="font-medium">{sub.displayName || sub.email}</p>
-                    <p className="text-sm text-gray-600">
-                      Gold: {sub.gold || 0} | {sub.isBanned ? `Banned until: ${sub.bannedUntil?.toDateString()}` : "Active"}
-                    </p>
+              {subscribers.map((sub) => {
+                const bannedUntil = sub.bannedUntil?.toDate
+                  ? sub.bannedUntil.toDate()
+                  : sub.bannedUntil instanceof Date
+                  ? sub.bannedUntil
+                  : null
+                const bannedText = bannedUntil
+                  ? bannedUntil.toDateString()
+                  : "Noma'lum sana"
+
+                return (
+                  <div key={sub.id} className="card flex justify-between items-center p-4">
+                    <div>
+                      <p className="font-medium">{sub.displayName || sub.email}</p>
+                      <p className="text-sm text-gray-600">
+                        Gold: {sub.gold || 0} |{" "}
+                        {sub.isBanned
+                          ? `Banned until: ${bannedText}`
+                          : "Active"}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={0}
+                        placeholder="Ban min (0 for permanent)"
+                        value={sub.id === selectedSubscriber ? banTime : ""}
+                        onChange={(e) => {
+                          setSelectedSubscriber(sub.id)
+                          setBanTime(e.target.value)
+                        }}
+                        className="input-field w-32"
+                      />
+                      <button
+                        onClick={() => handleBanSubscriber(sub.id)}
+                        className="px-3 py-1 bg-red-600 text-white rounded-lg hover:bg-red-700"
+                      >
+                        Ban
+                      </button>
+                      <button
+                        onClick={() => handleAddBonus(sub.id, 10)}
+                        className="px-3 py-1 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600"
+                      >
+                        +10 Gold
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="number"
-                      min={0}
-                      placeholder="Ban min (0 for permanent)"
-                      value={sub.id === selectedSubscriber ? banTime : ""}
-                      onChange={(e) => {
-                        setSelectedSubscriber(sub.id)
-                        setBanTime(e.target.value)
-                      }}
-                      className="input-field w-32"
-                    />
-                    <button
-                      onClick={() => handleBanSubscriber(sub.id)}
-                      className="px-3 py-1 bg-red-600 text-white rounded-lg hover:bg-red-700"
-                    >
-                      Ban
-                    </button>
-                    <button
-                      onClick={() => handleAddBonus(sub.id, 10)}
-                      className="px-3 py-1 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600"
-                    >
-                      +10 Gold
-                    </button>
-                  </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </section>
